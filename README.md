@@ -1,6 +1,6 @@
 # 🧩 AI 8-Puzzle
 
-An Android sliding puzzle game with a built-in AI assistant powered by the **A\* search algorithm**. Slide the numbered tiles into the correct order — or let the AI guide you there step by step.
+An Android sliding puzzle game with a built-in AI assistant powered by a **full A\* search algorithm**. Slide the numbered tiles into the correct order — or let the AI compute the optimal solution and guide you there step by step.
 
 ![Android](https://img.shields.io/badge/Platform-Android-green?logo=android)
 ![Kotlin](https://img.shields.io/badge/Language-Kotlin-purple?logo=kotlin)
@@ -12,19 +12,17 @@ An Android sliding puzzle game with a built-in AI assistant powered by the **A\*
 ## 📱 Features
 
 - **Three difficulty levels** — Easy (~10 moves), Medium (~50 moves), Hard (~150 moves)
-- **AI Assist mode** — uses A\* search to evaluate all valid moves and highlight the best one in real time
+- **AI Assist mode** — runs full A\* search to compute the globally optimal solution, then highlights the next best move at every step
 - **Swipe gestures** — swipe any tile or the blank space to move
 - **Live stats** — move counter and timer update as you play
 - **Solved overlay** — shows your final move count and time when you complete the puzzle
-- **Anti-loop protection** — the AI never suggests undoing your last move
+- **Deviation recovery** — if you go off the optimal path, the AI instantly recomputes a new optimal plan from your current position
 
 ---
 
 ## 🤖 How the AI Works
 
-The AI uses the **A\* search algorithm** with the **Manhattan Distance heuristic**.
-
-For every valid move from the current board state, it computes:
+The AI runs a **complete A\* search** from the current board state every time AI Assist is activated or the player deviates from the plan.
 
 ```
 f(n) = g(n) + h(n)
@@ -36,7 +34,16 @@ f(n) = g(n) + h(n)
 | `h(n)` | Manhattan distance — sum of how far each tile is from its goal position |
 | `f(n)` | Total estimated cost — lower is better |
 
-The move with the **lowest f(n)** is highlighted in green. Other valid moves are shown in orange, ranked by their f(n) score.
+**How it works step by step:**
+
+1. When you tap **AI: ON**, the solver runs on a background thread using a priority queue and a visited-state map
+2. It explores the full search space and finds the **globally optimal** move sequence
+3. The first move in that sequence is highlighted **green** on the board
+4. Other valid moves are shown in **orange** with their f/g/h scores for comparison
+5. As you follow the plan, the AI advances one step at a time — no recomputation needed
+6. If you make a move that deviates from the plan, the AI automatically recomputes from your new position and shows "🤖 AI thinking..." while it recalculates
+
+This guarantees the AI always shows the **fewest possible moves** to the solution, not just a locally good guess.
 
 **Goal state:**
 ```
@@ -72,7 +79,8 @@ app/src/main/java/com/example/ai8puzzle/
 │   ├── PuzzleState.kt       # Immutable board state
 │   ├── MoveGenerator.kt     # Valid move generation
 │   ├── Heuristic.kt         # Manhattan distance calculation
-│   ├── AStarEvaluator.kt    # A* successor evaluation
+│   ├── AStarSolver.kt       # Full A* solver — returns optimal move sequence
+│   ├── AStarEvaluator.kt    # Per-move f/g/h scoring for UI display
 │   └── PuzzleEngine.kt      # Public API for all engine operations
 ├── utils/
 │   ├── PuzzleGenerator.kt   # Solvable board generation by difficulty
@@ -85,7 +93,7 @@ app/src/main/java/com/example/ai8puzzle/
     │   ├── WelcomeScreen.kt # Difficulty selection screen
     │   └── GameScreen.kt    # Main game screen
     ├── components/
-    │   ├── PuzzleGrid.kt    # 3×3 grid with gesture detection
+    │   ├── PuzzleGrid.kt    # 3×3 grid with single gesture detector
     │   ├── PuzzleTile.kt    # Individual tile rendering
     │   └── ControlPanel.kt  # Shuffle / AI Assist / Reset buttons
     └── theme/
@@ -121,9 +129,10 @@ app/src/main/java/com/example/ai8puzzle/
 1. Select a difficulty on the welcome screen and tap **Start Game**
 2. Swipe any numbered tile toward the blank space to move it
 3. You can also swipe the blank space itself in the direction you want it to move
-4. Toggle **AI: ON** to see move suggestions highlighted on the board
-   - 🟢 **Green tile** = best move (lowest A\* score)
-   - 🟠 **Orange tile** = other valid moves
+4. Toggle **AI: ON** to activate the assistant
+   - 🟢 **Green tile** = optimal next move (from the A\* plan)
+   - 🟠 **Orange tile** = other valid moves (shown with their scores)
+   - `🤖 AI thinking...` = solver is computing in the background
 5. Arrange the tiles to match the goal state to win
 
 ---
